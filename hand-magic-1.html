@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hand Magic — Fiber Optic</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Orbitron', monospace;
+    user-select: none;
+  }
+
+  /* ── SPLASH ── */
+  #splash {
+    position: fixed; inset: 0; z-index: 500;
+    background: radial-gradient(ellipse at 50% 60%, #1a004a 0%, #050010 60%, #000 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px; transition: opacity 1s ease;
+  }
+  #splash-title {
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: #fff;
+    text-shadow: 0 0 40px #bf5fff, 0 0 80px #7700cc;
+    animation: titlePulse 2s ease-in-out infinite;
+  }
+  @keyframes titlePulse {
+    0%, 100% { text-shadow: 0 0 40px #bf5fff, 0 0 80px #7700cc; }
+    50% { text-shadow: 0 0 60px #df9fff, 0 0 120px #9900ff; }
+  }
+  #splash-sub { color: rgba(180,140,255,0.7); font-size: 0.75rem; letter-spacing: 0.15em; }
+  .ring-spinner {
+    position: relative; width: 56px; height: 56px;
+  }
+  .ring-spinner::before, .ring-spinner::after {
+    content: ''; position: absolute; inset: 0;
+    border-radius: 50%; border: 2px solid transparent;
+    animation: ringA 1.2s linear infinite;
+  }
+  .ring-spinner::before {
+    border-top-color: #bf5fff; border-right-color: #bf5fff;
+  }
+  .ring-spinner::after {
+    inset: 8px; border-bottom-color: #ff80ff; border-left-color: #ff80ff;
+    animation-name: ringB; animation-duration: 0.8s;
+  }
+  @keyframes ringA { to { transform: rotate(360deg); } }
+  @keyframes ringB { to { transform: rotate(-360deg); } }
+
+  /* ── STATUS BAR ── */
+  #status-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    height: 52px;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; gap: 16px;
+  }
+  #hand-status {
+    font-size: 0.7rem; letter-spacing: 0.12em; color: rgba(255,255,255,0.7);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #444;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .status-dot.active { background: #0f0; box-shadow: 0 0 8px #0f0; }
+
+  #theme-panel { display: flex; gap: 6px; }
+  .theme-btn {
+    padding: 5px 13px; border-radius: 20px; cursor: pointer;
+    font-family: 'Orbitron', monospace; font-size: 0.62rem; letter-spacing: 0.1em;
+    border: 1.5px solid rgba(255,255,255,0.2);
+    background: transparent; color: rgba(255,255,255,0.55);
+    transition: all 0.25s;
+  }
+  .theme-btn:hover { color: #fff; border-color: rgba(255,255,255,0.55); }
+  .theme-btn.active { color: #fff; border-color: #fff; background: rgba(255,255,255,0.12); }
+
+  /* ── SCENE ── */
+  #container { position: relative; width: 100vw; height: 100vh; }
+  video {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+  canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+
+  /* ── HINT ── */
+  #hint {
+    position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,0.4); font-size: 0.68rem; letter-spacing: 0.18em;
+    z-index: 50; pointer-events: none; white-space: nowrap;
+    transition: opacity 0.6s;
+  }
+</style>
+</head>
+<body>
+
+<!-- SPLASH -->
+<div id="splash">
+  <div id="splash-title">✦ HAND MAGIC ✦</div>
+  <div id="splash-sub">LOADING MEDIAPIPE HANDS</div>
+  <div class="ring-spinner"></div>
+  <div id="splash-sub" style="font-size:0.6rem;color:rgba(200,160,255,0.4);margin-top:4px;">ALLOW CAMERA WHEN PROMPTED</div>
+</div>
+
+<!-- STATUS BAR -->
+<div id="status-bar">
+  <div id="hand-status">
+    <div class="status-dot" id="dot1"></div>
+    <div class="status-dot" id="dot2"></div>
+    <span id="hand-label">SCANNING…</span>
+  </div>
+  <div id="theme-panel">
+    <button class="theme-btn active" data-theme="purple">PURPLE</button>
+    <button class="theme-btn" data-theme="gold">GOLD</button>
+    <button class="theme-btn" data-theme="cyan">CYAN</button>
+    <button class="theme-btn" data-theme="rainbow">RAINBOW</button>
+  </div>
+</div>
+
+<!-- SCENE -->
+<div id="container">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="canvas"></canvas>
+</div>
+
+<!-- HINT -->
+<div id="hint">▲ SHOW YOUR HANDS TO BEGIN ▲</div>
+
+<!-- MEDIAPIPE VIA CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+// ─────────────────────────────────────────────
+// THEMES
+// ─────────────────────────────────────────────
+const THEMES = {
+  purple: {
+    finger: [[200,80,255],[180,60,240],[220,100,255],[160,40,220],[240,120,255]],
+    cross:  [180,80,255]
+  },
+  gold: {
+    finger: [[255,185,0],[255,160,20],[255,210,60],[240,140,0],[255,230,100]],
+    cross:  [255,180,30]
+  },
+  cyan: {
+    finger: [[0,230,255],[0,200,240],[40,255,255],[0,170,220],[80,255,240]],
+    cross:  [0,220,255]
+  },
+  rainbow: {
+    finger: [[255,70,70],[255,160,0],[200,220,0],[60,220,80],[80,120,255]],
+    cross:  [200,100,255]
+  }
+};
+
+// Hand connections grouped by finger (index → finger color index)
+const SEG_CONNECTIONS = [
+  { f:0, pairs:[[0,1],[1,2],[2,3],[3,4]] },           // thumb
+  { f:1, pairs:[[0,5],[5,6],[6,7],[7,8]] },           // index
+  { f:2, pairs:[[5,9],[9,10],[10,11],[11,12]] },      // middle
+  { f:3, pairs:[[9,13],[13,14],[14,15],[15,16]] },    // ring
+  { f:4, pairs:[[13,17],[0,17],[17,18],[18,19],[19,20]] } // pinky
+];
+
+const TIPS = [4, 8, 12, 16, 20];
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let theme = THEMES.purple;
+let frameN = 0;
+const particles = [];
+const prevTips = [null, null];
+
+// ─────────────────────────────────────────────
+// DOM
+// ─────────────────────────────────────────────
+const video   = document.getElementById('video');
+const canvas  = document.getElementById('canvas');
+const ctx     = canvas.getContext('2d');
+const splash  = document.getElementById('splash');
+const dot1    = document.getElementById('dot1');
+const dot2    = document.getElementById('dot2');
+const hintEl  = document.getElementById('hint');
+const labelEl = document.getElementById('hand-label');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+document.querySelectorAll('.theme-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    theme = THEMES[btn.dataset.theme];
+  });
+});
+
+// ─────────────────────────────────────────────
+// COORDS  (mirror x because video is CSS-flipped)
+// ─────────────────────────────────────────────
+function lm2px(lm) {
+  return { x: (1 - lm.x) * canvas.width, y: lm.y * canvas.height };
+}
+
+// ─────────────────────────────────────────────
+// PARTICLES
+// ─────────────────────────────────────────────
+function spawnParticles(x, y, rgb, speed) {
+  const n = Math.min(6, Math.ceil(speed * 0.4));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 0.8 + Math.random() * 3;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 0.5,
+      life: 1,
+      decay: 0.018 + Math.random() * 0.025,
+      r: 1.2 + Math.random() * 2.5,
+      rgb
+    });
+  }
+}
+
+function renderParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x  += p.vx; p.y  += p.vy;
+    p.vy += 0.07;
+    p.life -= p.decay;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+
+    const [r,g,b] = p.rgb;
+    ctx.save();
+    ctx.globalAlpha = p.life * 0.85;
+    ctx.shadowBlur  = 10; ctx.shadowColor = `rgb(${r},${g},${b})`;
+    ctx.fillStyle   = `rgb(${r},${g},${b})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────
+// SPARKLE at fingertip
+// ─────────────────────────────────────────────
+function drawSparkle(x, y, rgb, t) {
+  const [r,g,b] = rgb;
+  const pulse   = 0.72 + 0.28 * Math.sin(t * 0.07 + r);
+  const sz      = 9 * pulse;
+
+  // outer bloom
+  ctx.save();
+  ctx.shadowBlur  = 22 * pulse; ctx.shadowColor = `rgb(${r},${g},${b})`;
+  ctx.fillStyle   = `rgba(${r},${g},${b},0.3)`;
+  ctx.beginPath(); ctx.arc(x, y, sz, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // white hot core
+  ctx.save();
+  ctx.shadowBlur  = 8; ctx.shadowColor = '#fff';
+  ctx.fillStyle   = '#fff';
+  ctx.beginPath(); ctx.arc(x, y, 2.8 * pulse, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // cross rays
+  ctx.save();
+  const ray = 14 * pulse;
+  ctx.strokeStyle = `rgba(255,255,255,0.6)`;
+  ctx.lineWidth   = 0.9;
+  ctx.shadowBlur  = 4; ctx.shadowColor = '#fff';
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI + t * 0.01;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(angle)*2, y + Math.sin(angle)*2);
+    ctx.lineTo(x + Math.cos(angle)*ray, y + Math.sin(angle)*ray);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ─────────────────────────────────────────────
+// FIBER THREAD  (5 parallel strands)
+// ─────────────────────────────────────────────
+function drawFiber(x1, y1, x2, y2, rgb, alpha) {
+  const [r,g,b] = rgb;
+  const dx = x2-x1, dy = y2-y1;
+  const len = Math.sqrt(dx*dx+dy*dy)||1;
+  const nx = -dy/len, ny = dx/len;          // perpendicular unit
+
+  // 5 strand offsets (px) and style
+  const strands = [
+    { off:-2, w:0.7, a:0.2, white:false },
+    { off:-1, w:1.1, a:0.45, white:false },
+    { off: 0, w:1.7, a:1.0,  white:true  },   // core
+    { off: 1, w:1.1, a:0.45, white:false },
+    { off: 2, w:0.7, a:0.2, white:false }
+  ];
+
+  for (const s of strands) {
+    const ox = nx*s.off, oy = ny*s.off;
+    ctx.save();
+    if (s.white) {
+      ctx.shadowBlur  = 14; ctx.shadowColor = `rgba(${r},${g},${b},0.9)`;
+      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+    } else {
+      ctx.shadowBlur  = 5;  ctx.shadowColor = `rgba(${r},${g},${b},0.5)`;
+      ctx.strokeStyle = `rgba(${r},${g},${b},${alpha * s.a})`;
+    }
+    ctx.lineWidth = s.w;
+    ctx.beginPath();
+    ctx.moveTo(x1+ox, y1+oy);
+    ctx.lineTo(x2+ox, y2+oy);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────
+// CROSS-HAND CONNECTIONS  (batched Path2D, 4 glow layers)
+// ─────────────────────────────────────────────
+function drawCrossHand(pts1, pts2, rgb1, rgb2, proximity) {
+  // blend the two hand colours
+  const r = Math.round((rgb1[0]+rgb2[0])/2);
+  const g = Math.round((rgb1[1]+rgb2[1])/2);
+  const b = Math.round((rgb1[2]+rgb2[2])/2);
+
+  // build single Path2D with all 441 segments
+  const path = new Path2D();
+  for (let i = 0; i < 21; i++) {
+    for (let j = 0; j < 21; j++) {
+      path.moveTo(pts1[i].x, pts1[i].y);
+      path.lineTo(pts2[j].x, pts2[j].y);
+    }
+  }
+
+  // 4 glow layers: outer bloom → mid halo → inner glow → hot core
+  const layers = [
+    { blur:28, w:8,   ga: 0.05 * proximity, color:`rgba(${r},${g},${b},1)` },
+    { blur:14, w:4,   ga: 0.10 * proximity, color:`rgba(${r},${g},${b},1)` },
+    { blur: 5, w:1.6, ga: 0.22 * proximity, color:`rgba(${r},${g},${b},1)` },
+    { blur: 1, w:0.6, ga: 0.45 * proximity, color:`rgba(255,255,255,1)`    }
+  ];
+
+  for (const L of layers) {
+    ctx.save();
+    ctx.shadowBlur  = L.blur;
+    ctx.shadowColor = L.color;
+    ctx.strokeStyle = L.color;
+    ctx.lineWidth   = L.w;
+    ctx.globalAlpha = L.ga;
+    ctx.stroke(path);
+    ctx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────
+// MAIN RENDER CALLBACK
+// ─────────────────────────────────────────────
+function onResults(results) {
+  frameN++;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const hands = results.multiHandLandmarks || [];
+  const n = hands.length;
+
+  // status UI
+  dot1.className = 'status-dot' + (n >= 1 ? ' active' : '');
+  dot2.className = 'status-dot' + (n >= 2 ? ' active' : '');
+  labelEl.textContent = n === 0 ? 'NO HANDS' : n === 1 ? '1 HAND DETECTED' : '2 HANDS DETECTED';
+  hintEl.style.opacity = n > 0 ? '0' : '1';
+
+  if (n === 0) { renderParticles(); return; }
+
+  const allPts = hands.map(lms => lms.map(lm => lm2px(lm)));
+
+  // ── cross-hand (must draw before per-hand to layer correctly) ──
+  if (n === 2) {
+    const w1 = allPts[0][0], w2 = allPts[1][0];
+    const dist = Math.hypot(w1.x-w2.x, w1.y-w2.y);
+    const maxD = canvas.width * 0.75;
+    const prox = Math.max(0, 1 - dist/maxD);
+
+    const c1 = theme.finger[0];   // representative colour per hand
+    const c2 = theme.finger[2];
+    drawCrossHand(allPts[0], allPts[1], c1, c2, prox);
+  }
+
+  // ── per-hand skeleton + sparkles ──
+  allPts.forEach((pts, hi) => {
+    // skeleton fibers
+    for (const { f, pairs } of SEG_CONNECTIONS) {
+      const rgb = theme.finger[f];
+      for (const [a, b] of pairs) {
+        drawFiber(pts[a].x, pts[a].y, pts[b].x, pts[b].y, rgb, 0.88);
+      }
+    }
+
+    // fingertips
+    TIPS.forEach((ti, fi) => {
+      const pt  = pts[ti];
+      const rgb = theme.finger[fi];
+      drawSparkle(pt.x, pt.y, rgb, frameN);
+
+      // particles
+      if (prevTips[hi]?.[fi]) {
+        const prev  = prevTips[hi][fi];
+        const speed = Math.hypot(pt.x-prev.x, pt.y-prev.y);
+        if (speed > 2.5) spawnParticles(pt.x, pt.y, rgb, speed);
+      }
+    });
+
+    // cache tip positions
+    if (!prevTips[hi]) prevTips[hi] = [];
+    TIPS.forEach((ti, fi) => { prevTips[hi][fi] = { ...pts[ti] }; });
+  });
+
+  renderParticles();
+}
+
+// ─────────────────────────────────────────────
+// MEDIAPIPE INIT
+// ─────────────────────────────────────────────
+const handsModel = new Hands({
+  locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+});
+handsModel.setOptions({
+  maxNumHands: 2,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.65,
+  minTrackingConfidence: 0.5
+});
+handsModel.onResults(onResults);
+
+const camera = new Camera(video, {
+  onFrame: async () => { await handsModel.send({ image: video }); },
+  width: 1280, height: 720
+});
+
+camera.start()
+  .then(() => {
+    setTimeout(() => {
+      splash.style.opacity = '0';
+      setTimeout(() => { splash.style.display = 'none'; }, 900);
+    }, 1800);
+  })
+  .catch(() => {
+    document.querySelector('#splash-sub').textContent = '⚠ CAMERA ACCESS DENIED';
+  });
+</script>
+</body>
+</html>
